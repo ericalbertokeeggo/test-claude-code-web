@@ -140,6 +140,10 @@ class DataPreprocessor:
         self.categorical_columns = categorical_columns
         logger.info(f"Encoding {len(categorical_columns)} categorical columns")
 
+        # Collect all dummy DataFrames to concatenate once at the end (more efficient)
+        dummy_dfs = []
+        cols_to_drop = []
+
         for col in categorical_columns:
             if col not in df.columns:
                 continue
@@ -151,8 +155,8 @@ class DataPreprocessor:
             if unique_values <= 10:
                 # Use One-Hot Encoding for low cardinality
                 dummies = pd.get_dummies(df[col], prefix=col, drop_first=True)
-                df = pd.concat([df, dummies], axis=1)
-                df = df.drop(columns=[col])
+                dummy_dfs.append(dummies)
+                cols_to_drop.append(col)
                 logger.info(f"One-hot encoded '{col}' ({unique_values} categories)")
             else:
                 # Use Label Encoding for high cardinality
@@ -160,6 +164,11 @@ class DataPreprocessor:
                 df[col] = le.fit_transform(df[col].astype(str))
                 self.label_encoders[col] = le
                 logger.info(f"Label encoded '{col}' ({unique_values} categories)")
+
+        # Perform a single concatenation and drop operation for better performance
+        if dummy_dfs:
+            df = pd.concat([df] + dummy_dfs, axis=1)
+            df = df.drop(columns=cols_to_drop)
 
         return df
 
